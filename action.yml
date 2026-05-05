@@ -28,7 +28,7 @@ inputs:
     required: false
     default: 'false'
   node-version:
-    description: 'Node.js version to use if actions/setup-node was not called before this action. Set to empty string to skip auto-setup.'
+    description: 'Node.js version to install IF none is detected on PATH (or if detected version is <18). Existing Node >=18 is preserved. Set to empty string to skip auto-setup entirely. Default: 20.'
     required: false
     default: '20'
 
@@ -43,8 +43,26 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Detect existing Node.js
+      id: node-detect
+      shell: bash
+      run: |
+        if command -v node >/dev/null 2>&1; then
+          MAJOR=$(node -v | sed 's/^v\([0-9]*\).*/\1/')
+          if [ "$MAJOR" -ge 18 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(node -v)" >> "$GITHUB_OUTPUT"
+            echo "Node $(node -v) detected (>=18); skipping setup-node."
+            exit 0
+          fi
+          echo "Node $(node -v) detected but <18; will install Node ${{ inputs.node-version }}."
+        else
+          echo "No Node.js detected on PATH; will install Node ${{ inputs.node-version }}."
+        fi
+        echo "found=false" >> "$GITHUB_OUTPUT"
+
     - name: Ensure Node.js is available
-      if: inputs.node-version != ''
+      if: steps.node-detect.outputs.found != 'true' && inputs.node-version != ''
       uses: actions/setup-node@v4
       with:
         node-version: ${{ inputs.node-version }}
@@ -52,12 +70,12 @@ runs:
     - name: Validate Node.js
       shell: bash
       run: |
-        if ! command -v node &>/dev/null; then
-          echo "::error::Node.js is required. Either set input 'node-version' or run actions/setup-node before this action."
+        if ! command -v node >/dev/null 2>&1; then
+          echo "::error::Node.js is required. Either set input 'node-version' (default: 20) or run actions/setup-node before this action."
           exit 1
         fi
-        NODE_MAJOR=$(node -v | sed 's/v\([0-9]*\).*/\1/')
-        if (( NODE_MAJOR < 18 )); then
+        NODE_MAJOR=$(node -v | sed 's/^v\([0-9]*\).*/\1/')
+        if [ "$NODE_MAJOR" -lt 18 ]; then
           echo "::error::DevHelm CLI requires Node.js >= 18 (found $(node -v))"
           exit 1
         fi

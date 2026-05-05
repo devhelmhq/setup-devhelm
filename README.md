@@ -77,7 +77,7 @@ jobs:
 | `org-id` | No | — | Organization ID for multi-org accounts |
 | `workspace-id` | No | — | Workspace ID for multi-workspace accounts |
 | `verify-connection` | No | `false` | Run `devhelm auth me` after setup to verify credentials |
-| `node-version` | No | `20` | Node.js version. Set to `''` to skip if you manage Node yourself |
+| `node-version` | No | `20` | Node.js version to install **only if** none is detected on PATH (or if detected version is `<18`). Existing Node `>=18` is preserved as-is. Set to `''` to skip auto-install entirely |
 
 ## Outputs
 
@@ -88,11 +88,15 @@ jobs:
 
 ## How it works
 
-1. **Node.js** — ensures Node >= 18 is available (auto-installs via `actions/setup-node` unless you set `node-version: ''`)
+1. **Node.js** — detects an existing `node` on `PATH`; if it's `>=18`, the action keeps it and skips `actions/setup-node` entirely. Otherwise it installs `node-version` (default `20`) via `actions/setup-node`.
 2. **Cache** — restores `~/.npm` cache keyed on OS + CLI version
 3. **Install** — runs `npm install -g devhelm@<version>`
 4. **Environment** — exports `DEVHELM_API_TOKEN`, `DEVHELM_API_URL`, `DEVHELM_ORG_ID`, `DEVHELM_WORKSPACE_ID` for all subsequent steps
 5. **Verify** — optionally runs `devhelm auth me` to fail fast on bad credentials
+
+### Compatibility with caller-installed Node
+
+If your workflow already runs `actions/setup-node@v4` (or otherwise pins a Node version) before this action, **your Node version is preserved**. The action only installs Node when none is on `PATH` or the detected major is `<18`. You no longer need to set `node-version: ''` to avoid being silently downgraded.
 
 ## Security
 
@@ -102,7 +106,7 @@ jobs:
 
 ## Requirements
 
-- **Node.js >= 18** — the action auto-installs Node 20 by default. Set `node-version: ''` if your workflow already provides Node.
+- **Node.js >= 18** — if not present (or the detected version is `<18`), the action installs Node 20 by default. Any pre-existing Node `>=18` set up by an earlier step is left untouched. Set `node-version: ''` to skip the install fallback entirely (the action will then error if Node is missing).
 - **npm** — ships with Node.js.
 
 ## License
